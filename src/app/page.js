@@ -721,7 +721,7 @@ export default function App() {
                             <tr key={item.id} className="hover:bg-slate-50 transition">
                               <td className="px-6 py-4">
                                 <p className="text-slate-900 text-base">{item.requester}</p>
-                                <span className={`inline-block mt-1 px-3 py-1 rounded text-xs font-black ${item.status === 'อนุมัติแล้ว' ? 'bg-emerald-100 text-emerald-900' : item.status === 'ไม่อนุมัติ' ? 'bg-rose-100 text-rose-900' : item.status === 'ขอยกเลิก' ? 'bg-amber-100 text-amber-900' : 'bg-amber-100 text-amber-900'}`}>
+                                <span className={`inline-block mt-1 px-3 py-1 rounded text-xs font-black ${item.status === 'อนุมัติแล้ว' ? 'bg-emerald-100 text-emerald-900' : item.status === 'เสร็จสิ้นงาน' ? 'bg-blue-100 text-blue-900' : item.status === 'ไม่อนุมัติ' ? 'bg-rose-100 text-rose-900' : item.status === 'ขอยกเลิก' ? 'bg-amber-100 text-amber-900' : 'bg-amber-100 text-amber-900'}`}>
                                   {item.status}
                                 </span>
                                 {item.rejectReason && (
@@ -771,9 +771,13 @@ export default function App() {
                                       ปฏิเสธ
                                     </button>
                                   )}
-                                  <button onClick={() => handleAdminDelete(item.id)} className="px-3.5 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-xs font-black transition">
-                                    ลบ
-                                  </button>
+                                  {item.status !== 'เสร็จสิ้นงาน' ? (
+                                    <button onClick={() => handleAdminDelete(item.id)} className="px-3.5 py-2 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-xl text-xs font-black transition">
+                                      ลบ
+                                    </button>
+                                  ) : (
+                                    <span className="text-xs font-bold text-slate-400">บันทึกแล้ว</span>
+                                  )}
                                 </div>
                               </td>
                             </tr>
