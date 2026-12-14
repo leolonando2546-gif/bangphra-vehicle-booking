@@ -44,7 +44,7 @@ export default function App() {
   const nextMonth = () => setCurrentCalendarMonth(new Date(year, month + 1, 1));
 
   const [mileageRecord, setMileageRecord] = useState({ 
-    bookingId: '', vehicleId: '', startMile: '', endMile: '', fuelCost: '' 
+    bookingId: '', vehicleId: '', vehiclePlate: '', startMile: '', endMile: '', fuelCost: '' 
   });
 
   const [newVehicle, setNewVehicle] = useState({
@@ -274,18 +274,58 @@ export default function App() {
     }
   };
 
+  const currentUserInfo = usersList.find(u => u.email === user?.email);
+  const currentDriverName = currentUserInfo?.name || '';
+
+  // กรองเฉพาะงานที่แอดมินอนุมัติแล้ว และมอบหมายให้คนขับคนที่ล็อกอินอยู่เท่านั้น
+  const myAssignedBookings = bookingList.filter(
+    b => b.status === 'อนุมัติแล้ว' && b.assignedDriver === currentDriverName
+  );
+
+  // เมื่อคนขับเลือกงาน ให้ล็อกรถตามทะเบียนที่แอดมินมอบหมาย และดึงเลขไมล์ล่าสุดจากรถคันนั้นมาใส่ startMile
+  const handleSelectDriverBooking = (selectedBookingId) => {
+    const selectedBooking = myAssignedBookings.find(b => b.id === selectedBookingId);
+    if (!selectedBooking) {
+      setMileageRecord({
+        bookingId: '', vehicleId: '', vehiclePlate: '', startMile: '', endMile: '', fuelCost: ''
+      });
+      return;
+    }
+
+    const matchedVehicle = vehicleList.find(
+      v => v.plate === selectedBooking.assignedVehicle
+    );
+
+    setMileageRecord({
+      bookingId: selectedBooking.id,
+      vehicleId: matchedVehicle?.id || '',
+      vehiclePlate: selectedBooking.assignedVehicle || '',
+      startMile: matchedVehicle?.mileage ?? '',
+      endMile: '',
+      fuelCost: ''
+    });
+  };
+
   const handleDriverUpdate = async (e) => {
     e.preventDefault();
-    if (!mileageRecord.bookingId || !mileageRecord.vehicleId || !mileageRecord.endMile || !mileageRecord.fuelCost) {
+    const start = Number(mileageRecord.startMile);
+    const end = Number(mileageRecord.endMile);
+    const fuel = Number(mileageRecord.fuelCost);
+
+    if (!mileageRecord.bookingId || !mileageRecord.vehicleId || mileageRecord.endMile === '' || mileageRecord.fuelCost === '') {
       return alert("กรุณากรอกข้อมูลให้ครบถ้วน");
     }
+    if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
+      return alert("เลขไมล์สิ้นสุดต้องมากกว่าหรือเท่ากับเลขไมล์เริ่มต้น");
+    }
+
     try {
-      await update(ref(db, `vehicles/${mileageRecord.vehicleId}`), { mileage: Number(mileageRecord.endMile), status: 'พร้อมใช้งาน' });
+      await update(ref(db, `vehicles/${mileageRecord.vehicleId}`), { mileage: end, status: 'พร้อมใช้งาน' });
       await update(ref(db, `bookings/${mileageRecord.bookingId}`), {
-        fuelCost: Number(mileageRecord.fuelCost), startMile: Number(mileageRecord.startMile), endMile: Number(mileageRecord.endMile), status: 'เสร็จสิ้นงาน'
+        fuelCost: fuel, startMile: start, endMile: end, status: 'เสร็จสิ้นงาน'
       });
-      alert('บันทึกค่าน้ำมันสำเร็จ!');
-      setMileageRecord({ bookingId: '', vehicleId: '', startMile: '', endMile: '', fuelCost: '' });
+      alert('บันทึกค่าน้ำมันและปิดงานสำเร็จ!');
+      setMileageRecord({ bookingId: '', vehicleId: '', vehiclePlate: '', startMile: '', endMile: '', fuelCost: '' });
     } catch (error) { alert(error.message); }
   };
 
@@ -332,8 +372,6 @@ export default function App() {
       </div>
     );
   }
-
-  const currentUserInfo = usersList.find(u => u.email === user.email);
 
   return (
     <div className="min-h-screen bg-slate-100/70 text-slate-900 font-sans">
@@ -501,39 +539,63 @@ export default function App() {
                   <div className="h-10 w-10 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center font-black">🚛</div>
                   <div>
                     <h2 className="text-base font-black text-slate-800">บันทึกข้อมูลการปฏิบัติงาน</h2>
-                    <p className="text-xs font-bold text-slate-500">บันทึกเลขไมล์และค่าน้ำมันหลังเสร็จสิ้นภารกิจ</p>
+                    <p className="text-xs font-bold text-slate-500">บันทึกเลขไมล์และค่าน้ำมันหลังเสร็จสิ้นภารกิจ ({currentDriverName || user.email})</p>
                   </div>
                 </div>
                 <form onSubmit={handleDriverUpdate} className="space-y-4">
                   <div>
                     <label className="text-xs font-black text-slate-700 block mb-1">เลือกรายการงานที่ได้รับมอบหมาย</label>
-                    <select className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 focus:bg-white focus:border-indigo-600 outline-none transition" value={mileageRecord.bookingId} onChange={(e) => setMileageRecord({...mileageRecord, bookingId: e.target.value})}>
-                      <option value="">-- เลือกรายการงาน --</option>
-                      {bookingList.filter(b => b.status === 'อนุมัติแล้ว').map(b => (
-                        <option key={b.id} value={b.id}>📍 {b.destination} ({b.date})</option>
+                    <select 
+                      className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 focus:bg-white focus:border-indigo-600 outline-none transition" 
+                      value={mileageRecord.bookingId} 
+                      onChange={(e) => handleSelectDriverBooking(e.target.value)}
+                    >
+                      <option value="">-- เลือกรายการงานของคุณ --</option>
+                      {myAssignedBookings.map(b => (
+                        <option key={b.id} value={b.id}>📍 {b.destination} ({b.date} | รถ: {b.assignedVehicle || '-'})</option>
                       ))}
                     </select>
+                    {myAssignedBookings.length === 0 && (
+                      <p className="text-[11px] font-bold text-slate-400 mt-1">ยังไม่มีรายการงานที่อนุมัติและมอบหมายให้คุณในขณะนี้</p>
+                    )}
                   </div>
                   <div>
-                    <label className="text-xs font-black text-slate-700 block mb-1">เลือกรถที่ใช้ปฏิบัติงานจริง</label>
-                    <select className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 focus:bg-white focus:border-indigo-600 outline-none transition" value={mileageRecord.vehicleId} onChange={(e) => setMileageRecord({...mileageRecord, vehicleId: e.target.value})}>
-                      <option value="">-- เลือกรถ --</option>
-                      {vehicleList.map(v => <option key={v.id} value={v.id}>{v.plate} (ไมล์ล่าสุด: {v.mileage})</option>)}
-                    </select>
+                    <label className="text-xs font-black text-slate-700 block mb-1">รถที่ได้รับมอบหมาย (ล็อกอัตโนมัติตามใบจอง)</label>
+                    <input 
+                      type="text" 
+                      readOnly 
+                      className="w-full px-4 py-3 bg-slate-100 border border-slate-200 rounded-xl text-xs font-black text-slate-600 cursor-not-allowed outline-none" 
+                      value={mileageRecord.vehiclePlate || 'ระบบจะล็อกทะเบียนรถเมื่อเลือกรายการงาน'} 
+                    />
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="text-xs font-black text-slate-700 block mb-1">เลขไมล์เริ่มต้น</label>
-                      <input type="number" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 focus:bg-white focus:border-indigo-600 outline-none transition" value={mileageRecord.startMile} onChange={(e)=>setMileageRecord({...mileageRecord, startMile: e.target.value})} />
+                      <label className="text-xs font-black text-slate-700 block mb-1">เลขไมล์เริ่มต้น (ไมล์ล่าสุด)</label>
+                      <input 
+                        type="number" 
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 focus:bg-white focus:border-indigo-600 outline-none transition" 
+                        value={mileageRecord.startMile} 
+                        onChange={(e)=>setMileageRecord({...mileageRecord, startMile: e.target.value})} 
+                      />
                     </div>
                     <div>
                       <label className="text-xs font-black text-slate-700 block mb-1">เลขไมล์สิ้นสุด</label>
-                      <input type="number" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 focus:bg-white focus:border-indigo-600 outline-none transition" value={mileageRecord.endMile} onChange={(e)=>setMileageRecord({...mileageRecord, endMile: e.target.value})} />
+                      <input 
+                        type="number" 
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-800 focus:bg-white focus:border-indigo-600 outline-none transition" 
+                        value={mileageRecord.endMile} 
+                        onChange={(e)=>setMileageRecord({...mileageRecord, endMile: e.target.value})} 
+                      />
                     </div>
                   </div>
                   <div>
                     <label className="text-xs font-black text-slate-700 block mb-1">ค่าน้ำมันรวม (บาท)</label>
-                    <input type="number" className="w-full px-4 py-3 bg-amber-50/50 border border-amber-200 rounded-xl text-sm font-black text-amber-900 focus:bg-white outline-none transition" value={mileageRecord.fuelCost} onChange={(e)=>setMileageRecord({...mileageRecord, fuelCost: e.target.value})} />
+                    <input 
+                      type="number" 
+                      className="w-full px-4 py-3 bg-amber-50/50 border border-amber-200 rounded-xl text-sm font-black text-amber-900 focus:bg-white outline-none transition" 
+                      value={mileageRecord.fuelCost} 
+                      onChange={(e)=>setMileageRecord({...mileageRecord, fuelCost: e.target.value})} 
+                    />
                   </div>
                   <button className="w-full bg-slate-900 text-white py-3.5 rounded-xl font-black text-xs shadow-md hover:bg-slate-800 transition">
                     บันทึกข้อมูลและปิดงาน
