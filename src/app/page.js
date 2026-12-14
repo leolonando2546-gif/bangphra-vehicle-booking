@@ -244,6 +244,16 @@ export default function App() {
     } catch (error) { alert(error.message); }
   };
 
+  const handleAssignField = async (bookingId, fieldName, value) => {
+    try {
+      await update(ref(db, `bookings/${bookingId}`), {
+        [fieldName]: value || 'ยังไม่ระบุ'
+      });
+    } catch (error) {
+      alert(error.message);
+    }
+  };
+
   const handleUpdateStatus = async (item, newStatus, driverName, selectedVehiclePlate) => {
     if (newStatus === 'อนุมัติแล้ว') {
       const isConflict = bookingList.some(b => 
@@ -724,21 +734,35 @@ export default function App() {
                                 <span className="inline-block mt-1 px-3 py-1 bg-indigo-50 text-indigo-800 rounded text-xs font-black">🚗 รถที่ขอ: {item.vehicleType || 'รถตู้ (12 ที่นั่ง)'}</span>
                               </td>
                               <td className="px-6 py-4">
-                                <select id={`vehicle-${item.id}`} className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-black text-slate-800 outline-none w-44">
+                                <select 
+                                  value={item.assignedVehicle && item.assignedVehicle !== 'ยังไม่ระบุ' ? item.assignedVehicle : ''} 
+                                  onChange={(e) => handleAssignField(item.id, 'assignedVehicle', e.target.value)}
+                                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-black text-slate-800 outline-none w-44"
+                                >
                                   <option value="">-- เลือกรถ --</option>
                                   {vehicleList.map(v => <option key={v.id} value={v.plate}>{v.plate} ({v.type})</option>)}
                                 </select>
+                                {item.assignedVehicle && item.assignedVehicle !== 'ยังไม่ระบุ' && (
+                                  <p className="text-xs font-bold text-emerald-700 mt-1">ปัจจุบัน: {item.assignedVehicle}</p>
+                                )}
                               </td>
                               <td className="px-6 py-4">
-                                <select id={`driver-${item.id}`} className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-black text-slate-800 outline-none w-44">
+                                <select 
+                                  value={item.assignedDriver && item.assignedDriver !== 'ยังไม่ระบุ' ? item.assignedDriver : ''} 
+                                  onChange={(e) => handleAssignField(item.id, 'assignedDriver', e.target.value)}
+                                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-black text-slate-800 outline-none w-44"
+                                >
                                   <option value="">-- เลือกคนขับ --</option>
                                   {usersList.filter(u => u.role === 'driver').map(u => <option key={u.id || u.uid} value={u.name}>{u.name}</option>)}
                                 </select>
+                                {item.assignedDriver && item.assignedDriver !== 'ยังไม่ระบุ' && (
+                                  <p className="text-xs font-bold text-indigo-700 mt-1">ปัจจุบัน: {item.assignedDriver}</p>
+                                )}
                               </td>
                               <td className="px-6 py-4 text-center">
                                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
                                   {item.status !== 'อนุมัติแล้ว' && item.status !== 'เสร็จสิ้นงาน' && (
-                                    <button onClick={() => handleUpdateStatus(item, 'อนุมัติแล้ว', document.getElementById(`driver-${item.id}`).value, document.getElementById(`vehicle-${item.id}`).value)} className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-black shadow-sm hover:bg-emerald-700 transition">
+                                    <button onClick={() => handleUpdateStatus(item, 'อนุมัติแล้ว', item.assignedDriver, item.assignedVehicle)} className="px-3.5 py-2 bg-emerald-600 text-white rounded-xl text-xs font-black shadow-sm hover:bg-emerald-700 transition">
                                       อนุมัติ
                                     </button>
                                   )}
